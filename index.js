@@ -1027,6 +1027,384 @@ app.get("/api/acp/2", (req, res) => {
   }
 });
 
+// ERC-8004 Agent Identity Endpoints
+// These endpoints support the Trustless Agents protocol
+
+// GET /api/agent/blackswan - BlackSwan analysis (ERC-8004 compliant endpoint)
+app.get("/api/agent/blackswan", (req, res) => {
+  try {
+    console.log("🤖 ERC-8004 BlackSwan analysis requested");
+
+    if (!cacheStatus.blackswan.initialized || blackSwanDataCache.length === 0) {
+      console.log("⚠️ BlackSwan cache not ready yet");
+      return res.status(503).json({
+        success: false,
+        error: "BlackSwan analysis not available",
+        message: "Analysis data is being initialized",
+      });
+    }
+
+    const latest = blackSwanDataCache[0];
+    const previous =
+      blackSwanDataCache.length > 1 ? blackSwanDataCache[1] : latest;
+    const scoreChange = latest.score - previous.score;
+
+    const response = {
+      success: true,
+      skillId: "blackswan_analysis",
+      data: {
+        score: latest.score,
+        confidence: latest.confidence,
+        certainty: latest.certainty,
+        timestamp: latest.timestamp,
+        lastRun: new Date(latest.timestamp).toISOString(),
+        analysis: latest.analysis,
+        reasoning: latest.reasoning,
+        currentMarketIndicators: latest.currentMarketIndicators,
+        primaryRiskFactors: latest.primaryRiskFactors,
+        change: scoreChange,
+        trend:
+          scoreChange > 0
+            ? "increasing"
+            : scoreChange < 0
+            ? "decreasing"
+            : "stable",
+      },
+      metadata: {
+        agentId: "blackswan_ai",
+        version: "1.0.0",
+        protocol: "ERC-8004",
+        cacheLastUpdate: new Date(
+          cacheStatus.blackswan.lastUpdate
+        ).toISOString(),
+        dataPoints: blackSwanDataCache.length,
+      },
+    };
+
+    console.log(
+      `✅ Returning BlackSwan analysis (ERC-8004): score ${latest.score}`
+    );
+    res.json(response);
+  } catch (error) {
+    console.error("❌ ERC-8004 BlackSwan endpoint error:", error);
+    res.status(500).json({
+      success: false,
+      error: "Internal server error",
+      message: error.message,
+    });
+  }
+});
+
+// GET /api/agent/peak - Market Peak analysis (ERC-8004 compliant endpoint)
+app.get("/api/agent/peak", (req, res) => {
+  try {
+    console.log("🤖 ERC-8004 Market Peak analysis requested");
+
+    if (!cacheStatus.peak.initialized || peakDataCache.length === 0) {
+      console.log("⚠️ Peak analysis cache not ready yet");
+      return res.status(503).json({
+        success: false,
+        error: "Market Peak analysis not available",
+        message: "Analysis data is being initialized",
+      });
+    }
+
+    const latest = peakDataCache[0];
+    const previous = peakDataCache.length > 1 ? peakDataCache[1] : latest;
+    const scoreChange = latest.score - previous.score;
+
+    const response = {
+      success: true,
+      skillId: "market_peak_analysis",
+      data: {
+        score: latest.score,
+        timestamp: latest.timestamp,
+        lastRun: new Date(latest.timestamp).toISOString(),
+        summary: latest.summary,
+        reasoning: latest.reasoning,
+        keyFactors: latest.keyFactors,
+        change: scoreChange,
+        trend:
+          scoreChange > 0
+            ? "increasing"
+            : scoreChange < 0
+            ? "decreasing"
+            : "stable",
+      },
+      metadata: {
+        agentId: "blackswan_ai",
+        version: "1.0.0",
+        protocol: "ERC-8004",
+        cacheLastUpdate: new Date(cacheStatus.peak.lastUpdate).toISOString(),
+        dataPoints: peakDataCache.length,
+      },
+    };
+
+    console.log(
+      `✅ Returning Market Peak analysis (ERC-8004): score ${latest.score}`
+    );
+    res.json(response);
+  } catch (error) {
+    console.error("❌ ERC-8004 Peak endpoint error:", error);
+    res.status(500).json({
+      success: false,
+      error: "Internal server error",
+      message: error.message,
+    });
+  }
+});
+
+// GET /api/agent/market-signal - Combined market signal (ERC-8004 compliant endpoint)
+app.get("/api/agent/market-signal", (req, res) => {
+  try {
+    console.log("🤖 ERC-8004 Market Signal requested");
+
+    if (
+      !cacheStatus.blackswan.initialized ||
+      blackSwanDataCache.length === 0 ||
+      !cacheStatus.peak.initialized ||
+      peakDataCache.length === 0
+    ) {
+      console.log("⚠️ Market data cache not ready yet");
+      return res.status(503).json({
+        success: false,
+        error: "Market signal not available",
+        message: "Analysis data is being initialized",
+      });
+    }
+
+    const latestBlackSwan = blackSwanDataCache[0];
+    const latestPeak = peakDataCache[0];
+    const marketStatus = calculateMarketStatus(
+      latestBlackSwan.score,
+      latestPeak.score
+    );
+
+    // Calculate changes
+    const blackswanPreviousScore =
+      blackSwanDataCache.length > 1
+        ? blackSwanDataCache[1].score
+        : latestBlackSwan.score;
+    const peakPreviousScore =
+      peakDataCache.length > 1 ? peakDataCache[1].score : latestPeak.score;
+    const blackswanChange = latestBlackSwan.score - blackswanPreviousScore;
+    const peakChange = latestPeak.score - peakPreviousScore;
+
+    const response = {
+      success: true,
+      skillId: "combined_market_signal",
+      data: {
+        signal: marketStatus.signal,
+        description: marketStatus.description,
+        combinedScore: marketStatus.combinedScore,
+        timestamp: marketStatus.timestamp,
+        components: {
+          blackswan: {
+            score: latestBlackSwan.score,
+            change: blackswanChange,
+            confidence: latestBlackSwan.confidence,
+          },
+          peak: {
+            score: latestPeak.score,
+            change: peakChange,
+          },
+        },
+        recommendation: getMarketRecommendation(
+          marketStatus.signal,
+          marketStatus.combinedScore
+        ),
+      },
+      metadata: {
+        agentId: "blackswan_ai",
+        version: "1.0.0",
+        protocol: "ERC-8004",
+        lastUpdate: new Date(
+          Math.max(
+            cacheStatus.blackswan.lastUpdate || 0,
+            cacheStatus.peak.lastUpdate || 0
+          )
+        ).toISOString(),
+      },
+    };
+
+    console.log(
+      `✅ Returning Market Signal (ERC-8004): ${marketStatus.signal} (${marketStatus.combinedScore})`
+    );
+    res.json(response);
+  } catch (error) {
+    console.error("❌ ERC-8004 Market Signal endpoint error:", error);
+    res.status(500).json({
+      success: false,
+      error: "Internal server error",
+      message: error.message,
+    });
+  }
+});
+
+// Helper function for market recommendations
+function getMarketRecommendation(signal, combinedScore) {
+  if (signal === "BUY") {
+    return {
+      action: "BUY",
+      confidence: "high",
+      rationale:
+        "Low risk and peak indicators suggest favorable entry conditions",
+      urgency: "low",
+    };
+  } else if (signal === "SELL") {
+    return {
+      action: "SELL",
+      confidence: "high",
+      rationale: "High risk and peak indicators suggest immediate exit",
+      urgency: "high",
+    };
+  } else {
+    return {
+      action: "HOLD",
+      confidence: "medium",
+      rationale:
+        "Moderate market conditions suggest maintaining current positions",
+      urgency: "medium",
+    };
+  }
+}
+
+// GET /api/agent/identity - Agent identity metadata (ERC-8004)
+app.get("/api/agent/identity", (req, res) => {
+  try {
+    console.log("🤖 Agent identity metadata requested");
+
+    const identity = {
+      agentId: process.env.AGENT_ID || "pending_registration",
+      agentDomain: process.env.AGENT_DOMAIN || "blackswan.wtf",
+      agentAddress: process.env.AGENT_ADDRESS || null,
+      name: "Black Swan AI",
+      version: "1.0.0",
+      protocol: "ERC-8004",
+      agentCardUrl: `https://${
+        process.env.AGENT_DOMAIN || "blackswan.wtf"
+      }/.well-known/agent-card.json`,
+      status: process.env.AGENT_ID ? "registered" : "pending_registration",
+      capabilities: {
+        skills: [
+          "blackswan_analysis",
+          "market_peak_analysis",
+          "combined_market_signal",
+        ],
+        trustModels: ["feedback", "inference-validation", "tee-attestation"],
+        supportedNetworks: ["eip155:1", "eip155:8453", "eip155:42161"],
+      },
+      endpoints: {
+        blackswan: "/api/acp/blackswan",
+        peak: "/api/acp/peak",
+        marketSignal: "/api/acp/market-signal",
+        feedback: "/api/agent/feedback",
+        validationRequests: "/api/agent/validation-requests",
+        validationResponses: "/api/agent/validation-responses",
+      },
+      registeredAt: process.env.AGENT_REGISTERED_AT || null,
+      lastUpdated: new Date().toISOString(),
+    };
+
+    res.json(identity);
+  } catch (error) {
+    console.error("❌ Agent identity endpoint error:", error);
+    res.status(500).json({
+      error: "Internal server error",
+      message: error.message,
+    });
+  }
+});
+
+// GET /api/agent/feedback - Agent feedback data (ERC-8004)
+// This endpoint returns feedback data for reputation system
+app.get("/api/agent/feedback", async (req, res) => {
+  try {
+    console.log("🤖 Agent feedback data requested");
+
+    // Query Firestore for feedback data
+    // This is a placeholder - actual implementation would query a feedback collection
+    const feedbackData = [];
+
+    // Example structure based on ERC-8004:
+    // {
+    //   FeedbackAuthID: "eip155:1:{authId}",
+    //   AgentSkillId: "blackswan_analysis",
+    //   TaskId: "task_123",
+    //   contextId: "context_456",
+    //   Rating: 95,
+    //   ProofOfPayment: {},
+    //   Data: {}
+    // }
+
+    res.json({
+      success: true,
+      feedback: feedbackData,
+      count: feedbackData.length,
+      lastUpdated: new Date().toISOString(),
+    });
+  } catch (error) {
+    console.error("❌ Agent feedback endpoint error:", error);
+    res.status(500).json({
+      success: false,
+      error: "Internal server error",
+      message: error.message,
+    });
+  }
+});
+
+// GET /api/agent/validation-requests - Validation requests (ERC-8004)
+// This endpoint returns validation requests for crypto-economic validation
+app.get("/api/agent/validation-requests", async (req, res) => {
+  try {
+    console.log("🤖 Agent validation requests data requested");
+
+    // This is a placeholder for validation requests
+    // Format: DataHash => DataURI mapping
+    const validationRequests = {};
+
+    res.json({
+      success: true,
+      validationRequests: validationRequests,
+      count: Object.keys(validationRequests).length,
+      lastUpdated: new Date().toISOString(),
+    });
+  } catch (error) {
+    console.error("❌ Agent validation requests endpoint error:", error);
+    res.status(500).json({
+      success: false,
+      error: "Internal server error",
+      message: error.message,
+    });
+  }
+});
+
+// GET /api/agent/validation-responses - Validation responses (ERC-8004)
+// This endpoint returns validation responses from validators
+app.get("/api/agent/validation-responses", async (req, res) => {
+  try {
+    console.log("🤖 Agent validation responses data requested");
+
+    // This is a placeholder for validation responses
+    // Format: DataHash => DataURI mapping with validation results
+    const validationResponses = {};
+
+    res.json({
+      success: true,
+      validationResponses: validationResponses,
+      count: Object.keys(validationResponses).length,
+      lastUpdated: new Date().toISOString(),
+    });
+  } catch (error) {
+    console.error("❌ Agent validation responses endpoint error:", error);
+    res.status(500).json({
+      success: false,
+      error: "Internal server error",
+      message: error.message,
+    });
+  }
+});
+
 // Health check endpoint with cache status
 app.get("/health", (req, res) => {
   res.json({
