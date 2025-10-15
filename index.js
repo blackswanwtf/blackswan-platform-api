@@ -928,6 +928,65 @@ app.get("/api/oracle/stats", (req, res) => {
   }
 });
 
+// GET /api/oracle/analysis - Full analysis data for oracle services to upload to IPFS
+app.get("/api/oracle/analysis", (req, res) => {
+  try {
+    console.log("🔮 Oracle analysis data requested");
+
+    // Check if caches are ready
+    const blackswanReady =
+      cacheStatus.blackswan.initialized && blackSwanDataCache.length > 0;
+    const peakReady = cacheStatus.peak.initialized && peakDataCache.length > 0;
+
+    if (!blackswanReady || !peakReady) {
+      return res.status(503).json({
+        error: "Analysis data not available",
+        message: "Analysis data is being initialized",
+        status: "initializing",
+        timestamp: Date.now(),
+      });
+    }
+
+    const latestBlackSwan = blackSwanDataCache[0];
+    const latestPeak = peakDataCache[0];
+
+    const response = {
+      blackswan: {
+        score: latestBlackSwan.score,
+        confidence: latestBlackSwan.confidence,
+        certainty: latestBlackSwan.certainty,
+        timestamp: latestBlackSwan.timestamp,
+        analysis: latestBlackSwan.analysis,
+        reasoning: latestBlackSwan.reasoning,
+        currentMarketIndicators: latestBlackSwan.currentMarketIndicators,
+        primaryRiskFactors: latestBlackSwan.primaryRiskFactors,
+      },
+      marketPeak: {
+        score: latestPeak.score,
+        timestamp: latestPeak.timestamp,
+        summary: latestPeak.summary,
+        keyFactors: latestPeak.keyFactors,
+        reasoning: latestPeak.reasoning,
+      },
+      status: "ready",
+      timestamp: Date.now(),
+    };
+
+    console.log(
+      `✅ Returning full oracle analysis - BlackSwan: ${latestBlackSwan.score}, MarketPeak: ${latestPeak.score}`
+    );
+    res.json(response);
+  } catch (error) {
+    console.error("❌ Error in oracle analysis:", error);
+    res.status(500).json({
+      error: "Internal server error",
+      message: error.message,
+      status: "error",
+      timestamp: Date.now(),
+    });
+  }
+});
+
 // ACP API Endpoints for Agent Commerce Protocol
 // These endpoints provide analysis data for ACP agents
 
